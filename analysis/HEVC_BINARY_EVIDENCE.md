@@ -152,3 +152,16 @@ The remaining useful research is to compare exact decoder APIs and firmware from
 - ETSI TS 101 154 V2.3.1, clause 5.14.1.9 (HEVC TS stream_type 0x24): https://www.etsi.org/deliver/etsi_ts/101100_101199/101154/02.03.01_60/ts_101154v020301p.pdf
 
 No binaries have been patched, replaced or executed. No firmware has been repacked or installed.
+
+### 11. Cross-check against the AS650 service-manual block diagram
+
+The TX-42AS650L service-manual block diagram identifies the tuner interface and the PEAKS-LD6 as the main digital processing IC. The main block diagram also shows the board-level memory and interfaces, but no dedicated HEVC decoder board or separate H.265 processing path. The companion block diagram identifies the same PEAKS-LD6 on the A-board.
+
+This independently corroborates the 2014 Panasonic technical guide: the HEVC-capable AX800 has a dedicated HE board, while the AS650 design is built around LD6 without an equivalent decoder board. The technical guide explicitly says that the AX800 HE board operates only for H.265/HEVC and that disconnecting it leaves the TV working except for H.265 playback.
+
+Sources:
+- Panasonic TX-42AS650L service-manual main block diagram (page 28): https://www.manualslib.com/manual/2678110/Panasonic-Tc-42as650l.html?page=28
+- Panasonic TX-42AS650L service-manual block diagram 2/2 (page 30): https://www.manualslib.com/manual/2678110/Panasonic-Tc-42as650l.html?page=30
+- Panasonic 2014 LCD technical guide, AX800 video processing / HE board description: https://www.scribd.com/document/532683437/2014lcd-technical-guide-v2-201405
+
+This is now a board-level negative finding, not merely an inference from missing codec strings. It does not prove that experimental CPU-only HEVC decoding is mathematically impossible, but it does show that the AS650 lacks the dedicated hardware path Panasonic used for HEVC on the AX800.
