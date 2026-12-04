@@ -165,3 +165,16 @@ Sources:
 - Panasonic 2014 LCD technical guide, AX800 video processing / HE board description: https://www.scribd.com/document/532683437/2014lcd-technical-guide-v2-201405
 
 This is now a board-level negative finding, not merely an inference from missing codec strings. It does not prove that experimental CPU-only HEVC decoding is mathematically impossible, but it does show that the AS650 lacks the dedicated hardware path Panasonic used for HEVC on the AX800.
+
+
+### 12. Host-side PMT regression model executed
+
+Added `tools/test_pmt_stream_types.py` to make the observed 3.114 stream-type dispatch explicit and repeatable on a normal PC. The script tests the main PMT case, simplified PMT case, and recording/timeshift case against known DVB stream_type values, including HEVC 0x24.
+
+Execution result in the analysis environment:
+- 4 tests passed.
+- HEVC 0x24 is rejected by all three observed dispatch tables.
+- MPEG-1, MPEG-2 and AVC are accepted in the relevant tables.
+- Audio/private-data stream types in the test vector are not misclassified as video.
+
+Important limitation: this is a host-side regression model transcribed from the inspected SLisp clauses. It is not the Panasonic SLisp interpreter, does not execute the TV's original parser, and does not demonstrate a working decoder. It proves the documented parser gap is reproducible and gives us a safe baseline for evaluating any proposed parser change.
