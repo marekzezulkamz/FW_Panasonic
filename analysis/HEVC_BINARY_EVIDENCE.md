@@ -4,7 +4,7 @@ Date: 2026-12-04
 
 ## Important findings
 
-A read-only inspection of the extracted firmware has found HEVC parser/codec code in the media library, but the normal DVB service parser explicitly excludes HEVC stream type 0x24. The 2014 Panasonic platform comparison also shows that AS650 used PEAKS-LD6 while AS800/AX800 used PEAKS-Pro4. AX800 had a separate HEVC board for media-player playback, not evidence of DVB-T2 HEVC support.
+A read-only inspection of the extracted firmware has found HEVC parser/codec code in the media library, but the normal DVB service parser explicitly excludes HEVC stream type 0x24. A Panasonic 2014 technical-guide comparison gives particularly useful hardware evidence: the AX630 uses PEAKS-LD6 and is marked HEVC Codec = N, while the AX800 uses PEAKS-Pro4 and is marked HEVC Codec = Y. The AX900 uses PEAKS-Pro5 and is also marked Y.
 
 ### 1. HEVC code in `/lib/lib.so`
 
@@ -39,29 +39,29 @@ This connects the library to the media playback stack, but does not identify whi
 
 ### 3. Direct DVB PMT parser evidence — HEVC is not recognized
 
-The extracted file `/usr/local/slisp/surfer/sc-fun.lsp` contains the main DVB PMT parser. Its video stream-type dispatch is an explicit Lisp `case` at line 151:
+The extracted file `/usr/local/slisp/surfer/sc-fun.lsp` contains the main DVB PMT parser. Its video stream-type dispatch is an explicit Lisp `case`:
 
 ```lisp
 (case stype
   ((#x01 #x02 #x1b #x42) ...))
 ```
 
-The parser accepts MPEG-1 video (0x01), MPEG-2 video (0x02), AVC/H.264 (0x1B), and AVS (0x42). It does not include HEVC stream_type 0x24. No `#x24` occurrence was found in the TV's SLisp/GLisp application sources during a recursive search.
+The parser accepts MPEG-1 video (0x01), MPEG-2 video (0x02), AVC/H.264 (0x1B), and AVS (0x42). It does not include HEVC stream_type 0x24. The simplified PMT parser accepts only 0x01, 0x02 and 0x1B as video PID candidates. The recording/timeshift PMT parser in `/usr/local/slisp/rsv_exec/rec_exec.lsp` also accepts only 0x01, 0x02 and 0x1B in its video selection case. No `#x24` occurrence was found in the relevant TV SLisp sources during recursive search.
 
-The simplified PMT parser at lines 304–305 likewise accepts only 0x01, 0x02 and 0x1B as video PID candidates. The recording/timeshift PMT parser in `/usr/local/slisp/rsv_exec/rec_exec.lsp` contains a corresponding codec-selection implementation. The active DVB service code later passes the selected stream codec to `set-video-codec`; therefore this is not merely a display-label omission.
+The selected video codec is later passed to `set-video-codec`; therefore this is not merely a display-label omission. A code change could potentially add PMT recognition, but that alone would not create a decoder or hardware acceleration.
 
-This is strong evidence that the shipped 3.114 broadcast application does not recognize a DVB HEVC elementary stream as a video track. A code change could potentially add PMT recognition, but that alone would not create a decoder or hardware acceleration.
+### 4. Platform comparison: strong LD6 vs Pro4/Pro5 evidence
 
-### 4. Platform comparison: AS650 versus AX800
+A Panasonic 2014 LCD technical guide comparison table lists:
+- AX630: Main SoC PEAKS-LD6; HEVC Codec = N.
+- AX800: Main SoC PEAKS-Pro4; HEVC Codec = Y.
+- AX900: Main SoC PEAKS-Pro5; HEVC Codec = Y.
 
-Panasonic's 2014 LCD TV Function Guide (order ITD1404901GE, Europe/CIS model comparison) identifies the main SoCs:
-- AS650/AS640 family: PEAKS-LD6
-- AS800: PEAKS-Pro4
-- AX800: PEAKS-Pro4
+This is the strongest evidence found so far that the LD6 platform used in the AS650 generation is not HEVC-capable in Panasonic's product implementation. AX630 is especially useful as a same-generation comparison because it is explicitly paired with LD6 and marked no HEVC. AS650 is also identified with LD6 in the platform documentation. This makes a simple hidden software switch substantially less likely.
 
-The same guide's AX800 signal-processing section says that the 4K AX800 has a separate HE board used only to decode H.265/HEVC media-player input from network or USB/SD. The decoded output is returned to the main signal path. This is a distinct hardware board, not simply a firmware flag.
+The comparison table establishes Panasonic's product-level capability matrix, not necessarily every theoretical capability of the silicon. It does not prove that no software decoder could run at lower resolutions or frame rates. It does strongly suggest that the production LD6 platform was not qualified or equipped for HEVC playback.
 
-Important nuance: this AX800 HE board is described for media playback. It is not evidence that AX800's DVB-T2 tuner supports HEVC. Contemporary Czech compatibility reporting lists only TX-55AX900, TX-65AX900 and TX-85X940E as 2014 Panasonic DVB-T2/HEVC models; it does not list AS650 or AX800.
+The AX800 has a separate HE board for HEVC media-player input in the technical guide. That is a separate hardware feature and does not prove DVB-T2 HEVC reception. AX900 uses the more capable Pro5 platform and is among Panasonic's 2014 DVB-T2/HEVC models.
 
 ### 5. Decoder interface evidence is a warning sign
 
@@ -80,35 +80,37 @@ A named `VIDEO_CODEC_HEVC` identifier was not found. This suggests that the expo
 
 Panasonic's published TX-42AS650E media compatibility table does not list HEVC/H.265 for its supported containers, including TS.
 
-Independent Czech compatibility reporting from 2018 lists Panasonic 2014 DVB-T2/HEVC models as TX-55AX900, TX-65AX900 and TX-85X940E. It says Panasonic's 2014/2016 HEVC support was restricted to selected 4K models. This supports the conclusion that AS650 was not qualified for DVB-T2/HEVC.
+Independent Czech compatibility reporting says Panasonic's 2014 DVB-T2/HEVC support was restricted to selected 4K models. It lists TX-55AX900, TX-65AX900 and TX-85X940E, not AS650.
 
-## What this does and does not prove
+## Offline testing: what can be tested without risking the TV
 
-**Established:**
-- HEVC-related parser/codec code is present in the general media library.
-- The shipped DVB PMT parser's explicit video-codec case excludes stream_type 0x24.
-- The simplified PMT parser also excludes 0x24.
-- AS650's 2014 platform uses PEAKS-LD6; AS800/AX800 use PEAKS-Pro4.
-- AX800 has a separate HE board for HEVC media playback; that board is not evidence of DVB HEVC support.
-- Published 2014 Panasonic DVB-T2/HEVC compatibility lists do not include AS650.
+A proposed firmware 3.115 can and should be tested extensively on a PC before any installation. This can catch software, packaging, and compatibility mistakes, but cannot prove that the physical LD6 chip will decode HEVC correctly.
 
-**Not established:**
-- Whether the PEAKS-LD6 silicon contains any dormant HEVC decode capability.
-- Whether the general FFmpeg-derived library can software-decode HEVC at broadcast frame rate on LD6.
-- Whether an unlisted numeric hardware decoder API exists.
-- Whether a different Panasonic firmware branch for an LD6-based model contains a usable HEVC path.
+Planned test gates:
+
+1. **Baseline integrity:** retain original archive and extracted payload hashes; verify every modified file against a manifest.
+2. **Static analysis:** compare original and modified files, inspect ELF headers/architecture, symbol/string tables, file permissions, symlinks, and dependencies. Reject any unexpected binary or boot-chain changes.
+3. **SLisp parser unit tests:** isolate the PMT stream-type dispatch logic and test synthetic PMTs containing MPEG-2 (0x02), AVC (0x1B), HEVC (0x24), audio, subtitles, malformed descriptors, duplicate PIDs, and unknown stream types. Verify expected track selection and error handling. These tests can validate the parser change but not decoder operation.
+4. **Fuzz/regression tests:** feed generated and malformed PMT/TS metadata into a host-side harness or faithful parser port; use sanitizers on the host-side harness to find bounds and logic errors.
+5. **Media sample tests:** validate HEVC elementary streams and transport streams with independent tools (for example ffprobe/ffmpeg) to ensure the test vectors are well-formed. This checks inputs, not Panasonic hardware.
+6. **Firmware package validation:** verify archive structure, exact expected file list, offsets, sizes, checksums, and update metadata. Determine whether SDDL.SEC is signed/encrypted and whether the updater enforces model IDs and cryptographic authentication. Never bypass these protections just to make a package appear installable.
+7. **Emulation limits:** the firmware binaries identify a 32-bit big-endian FreeBSD executable with an unusual machine ID (ELF e_machine 0x1040). No validated emulator for the complete Panasonic PEAKS-LD6 SoC and its proprietary peripherals is currently available. Generic CPU emulation would not simulate the tuner, demux hardware, video decoder, panel, or secure updater. Therefore no PC-only test can certify safe boot or real HEVC decoding on the TV.
+8. **Release gate:** do not install unless there is a known recovery method, verified model-specific update authentication, a complete original firmware backup/recovery route, and convincing evidence that the LD6 hardware actually supports the target HEVC profile and bitrate. At present these conditions are not met.
+
+The safe and useful target is to produce a PC-tested analysis build or patch set first, not a flashable SDDL.SEC. A package that passes host tests is not automatically safe to flash.
 
 ## Current assessment
 
-A simple configuration change is now very unlikely to enable DVB-T2 HEVC on TX-42AS650E. At minimum, the broadcast PMT parser would need modification. More importantly, the actual video decoder must support HEVC at the required resolution, frame rate, bit depth and bitrate. The evidence currently points toward an intentional hardware/platform segmentation rather than merely a hidden menu option.
+A simple configuration change is very unlikely to enable DVB-T2 HEVC on TX-42AS650E. The broadcast PMT parser excludes stream_type 0x24, and Panasonic's own 2014 platform matrix marks the LD6-based AX630 as having no HEVC codec while Pro4/Pro5 products are marked yes. The evidence now points more strongly to product/hardware segmentation than to a hidden menu option.
 
-The remaining useful research is to compare exact decoder APIs and firmware from a known HEVC-capable Panasonic platform, and to establish PEAKS-LD6 hardware decode capability from reliable documentation. No firmware patch or installation should be attempted before that.
+The remaining useful research is to compare exact decoder APIs and firmware from a known HEVC-capable Panasonic platform, and to establish the LD6's hardware decode capability from reliable documentation. No firmware patch or installation should be attempted before that.
 
 ## References
 
-- Panasonic 2014 LCD TV Function Guide, order ITD1404901GE, model comparison and AX800 HE board description: https://www.scribd.com/document/532683437/2014lcd-technical-guide-v2-201405
+- Panasonic 2014 LCD technical guide comparison (AX630 LD6 / HEVC N; AX800 Pro4 / HEVC Y; AX900 Pro5 / HEVC Y): https://www.jabse.com/L3BhbmFzb25pYy9MQ0QvMjAxNCBUZWNoIFRyYWluaW5nLzIwMTRsY2RfdGVjaG5pY2FsX2d1aWRlX2F4OTAwX25vdjIwMTQucGRm
+- Panasonic official AX800 firmware information; version 3.115 is listed for AX800 in 2015, distinct from any proposed custom AS650 firmware: https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_05.html
+- Panasonic official AX900 firmware information: https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_07.html
 - Televizniweb.cz, Panasonic DVB-T2/HEVC model history (2018): https://televizniweb.mediar.cz/2018/06/prechazite-na-ceske-dvb-t2hevc-zkontrolujte-si-kompatibilitu-sveho-starsiho-televizoru/
-- Lupa.cz, contemporary DVB-T2/HEVC comparison (2016): https://www.lupa.cz/clanky/budte-pripraveni-na-budoucnost-prehled-tv-s-tunery-dvb-t2-s2-hevc/
 - ETSI TS 101 154 V2.3.1, clause 5.14.1.9 (HEVC TS stream_type 0x24): https://www.etsi.org/deliver/etsi_ts/101100_101199/101154/02.03.01_60/ts_101154v020301p.pdf
 
 No binaries have been patched, replaced or executed. No firmware has been repacked or installed.
