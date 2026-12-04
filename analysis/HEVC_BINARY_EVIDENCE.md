@@ -103,6 +103,19 @@ Panasonic's official download pages show:
 Both packages carry the P145 family prefix, so the AX630 archive is a useful candidate for a read-only comparison of common firmware components and platform-specific differences. It does **not** establish that the packages are interchangeable: the official page lists distinct model families, and no cross-model installation should be attempted. AX630 is independently documented as PEAKS-LD6 and HEVC Codec = N, so its later firmware is not evidence that HEVC can be enabled on LD6.
 
 
+
+### 9. Board-level evidence: AX800 HEVC playback needs a separate HE board
+
+The 2014 Panasonic technical guide's AX800 signal-processing section describes a dedicated HE board whose sole role is decoding H.265/HEVC. The guide traces HEVC media-player input from network or USB/SD through the PEAKS IC to that separate HE board, then back into the video path. It also includes a dedicated HE-board troubleshooting procedure and states that isolating the HE board leaves the television otherwise operational except for H.265/HEVC movie playback.
+
+This matters because it demonstrates that even Panasonic's HEVC-capable 2014 AX800 did not rely on an ordinary software toggle in the general PEAKS platform: it used additional decoding hardware. The AS650 service-manual block diagram identifies PEAKS-LD6 as its main processing IC and does not show an equivalent HE decoder board. The technical guide's lineup comparison marks LD6 as HEVC Codec = N, while Pro4/Pro5 models are marked Y.
+
+This is strong board-level evidence against the idea that adding a few parser branches or copying a library into AS650 firmware could enable full-speed HEVC playback. It does not exclude experimental low-resolution CPU software decoding in principle, but there is currently no evidence that the AS650's processor can sustain the Czech DVB-T2 HEVC Main/Main10 broadcast profiles at real-time frame rate.
+
+### 10. Firmware archive comparison status
+
+The official Panasonic AX630 page confirms the P145_3523.zip archive name and exact size (94,976,943 bytes); the AS650 family page confirms P145_3114.zip and size (94,547,282 bytes). The Panasonic pages identify separate supported model lists. The firmware payload for AX630 has not yet been obtained into this analysis workspace, so no binary-level diff between P145_3523 and P145_3114 is claimed here. The next valid comparison requires obtaining the AX630 archive and verifying its hash and extracted contents before comparing files. No third-party or guessed download URL has been treated as an official source.
+
 ## Offline testing: what can be tested without risking the TV
 
 A proposed firmware 3.115 can and should be tested extensively on a PC before any installation. This can catch software, packaging, and compatibility mistakes, but cannot prove that the physical LD6 chip will decode HEVC correctly.
@@ -130,6 +143,8 @@ The remaining useful research is to compare exact decoder APIs and firmware from
 
 - Panasonic official AX630 firmware page (P145_3523.zip, version 3.523) and official AS650-family firmware page (P145_3114.zip, version 3.114): https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_06.html and https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_03.html
 - Elektroda forum post reproducing a Panasonic Poland customer-service response that pre-2016 models require hardware changes for DVB-T2 HEVC (see post #16): https://www.elektroda.com/rtvforum/topic3660700.html
+- Panasonic 2014 LCD technical guide (AX800 HE board is dedicated to H.265/HEVC playback; LD6 lineup marked HEVC N): https://www.scribd.com/document/532683437/2014lcd-technical-guide-v2-201405
+- Panasonic TX-42AS650L service manual block diagram showing PEAKS-LD6 as main IC and no separate HE board: https://www.manualslib.com/manual/2678110/Panasonic-Tc-42as650l.html?page=28
 - Panasonic 2014 LCD technical guide comparison (AX630 LD6 / HEVC N; AX800 Pro4 / HEVC Y; AX900 Pro5 / HEVC Y): https://www.jabse.com/L3BhbmFzb25pYy9MQ0QvMjAxNCBUZWNoIFRyYWluaW5nLzIwMTRsY2RfdGVjaG5pY2FsX2d1aWRlX2F4OTAwX25vdjIwMTQucGRm
 - Panasonic official AX800 firmware information; version 3.115 is listed for AX800 in 2015, distinct from any proposed custom AS650 firmware: https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_05.html
 - Panasonic official AX900 firmware information: https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_07.html
