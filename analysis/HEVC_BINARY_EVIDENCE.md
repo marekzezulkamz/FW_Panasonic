@@ -82,6 +82,27 @@ Panasonic's published TX-42AS650E media compatibility table does not list HEVC/H
 
 Independent Czech compatibility reporting says Panasonic's 2014 DVB-T2/HEVC support was restricted to selected 4K models. It lists TX-55AX900, TX-65AX900 and TX-85X940E, not AS650.
 
+
+### 7. Strong external confirmation: Panasonic's stated hardware limitation
+
+A Panasonic Poland customer-service reply was reproduced in a 2021 Elektroda forum post in response to a question specifically about 2014 VIERA televisions (the question named TX-47AS750E and asked about the 2014 models generally). The quoted response states:
+
+- pre-2016 Panasonic TVs support DVB-T2 only with MPEG-4/H.264;
+- they do not support DVB-T2 with HEVC/H.265;
+- Panasonic said this cannot be corrected by a firmware update;
+- implementing DVB-T2 HEVC requires hardware changes, and Panasonic recommended an external tuner.
+
+This is a user-posted reproduction of a customer-service email, not a directly hosted Panasonic support bulletin. It is nevertheless directly relevant to the same 2014 product generation and aligns with the LD6 hardware matrix and the AS650 PMT parser evidence. It is the strongest external confirmation found so far that a software-only 3.115 is not a realistic route to native DVB-T2 HEVC on the AS650.
+
+### 8. P145 firmware-family lead — useful for comparison, not cross-flashing
+
+Panasonic's official download pages show:
+- AS650/AS640/AS740 family: P145_3114.zip, version 3.114, dated 21 Apr 2020.
+- AX630 family: P145_3523.zip, version 3.523, dated 21 Apr 2020.
+
+Both packages carry the P145 family prefix, so the AX630 archive is a useful candidate for a read-only comparison of common firmware components and platform-specific differences. It does **not** establish that the packages are interchangeable: the official page lists distinct model families, and no cross-model installation should be attempted. AX630 is independently documented as PEAKS-LD6 and HEVC Codec = N, so its later firmware is not evidence that HEVC can be enabled on LD6.
+
+
 ## Offline testing: what can be tested without risking the TV
 
 A proposed firmware 3.115 can and should be tested extensively on a PC before any installation. This can catch software, packaging, and compatibility mistakes, but cannot prove that the physical LD6 chip will decode HEVC correctly.
@@ -107,6 +128,8 @@ The remaining useful research is to compare exact decoder APIs and firmware from
 
 ## References
 
+- Panasonic official AX630 firmware page (P145_3523.zip, version 3.523) and official AS650-family firmware page (P145_3114.zip, version 3.114): https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_06.html and https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_03.html
+- Elektroda forum post reproducing a Panasonic Poland customer-service response that pre-2016 models require hardware changes for DVB-T2 HEVC (see post #16): https://www.elektroda.com/rtvforum/topic3660700.html
 - Panasonic 2014 LCD technical guide comparison (AX630 LD6 / HEVC N; AX800 Pro4 / HEVC Y; AX900 Pro5 / HEVC Y): https://www.jabse.com/L3BhbmFzb25pYy9MQ0QvMjAxNCBUZWNoIFRyYWluaW5nLzIwMTRsY2RfdGVjaG5pY2FsX2d1aWRlX2F4OTAwX25vdjIwMTQucGRm
 - Panasonic official AX800 firmware information; version 3.115 is listed for AX800 in 2015, distinct from any proposed custom AS650 firmware: https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_05.html
 - Panasonic official AX900 firmware information: https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_07.html
