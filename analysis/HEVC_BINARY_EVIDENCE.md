@@ -4,7 +4,9 @@ Date: 2026-12-04
 
 ## Important findings
 
-A read-only scan of the extracted firmware shows HEVC-related parsing code in the media library, but the platform's exposed playback decoder interface does not currently show an HEVC decoder type. Additional inspection of the DVB transport-stream path and Panasonic's own media-format table strengthens the negative evidence.
+Read-only inspection now reaches the high-level DVB service parser in the firmware's Lisp middleware. This is stronger evidence than searching binary strings: the normal TV service parser explicitly enumerates supported video stream types, and HEVC stream type 0x24 is absent.
+
+The evidence also shows that Panasonic used a separate HEVC hardware board in its 2014 AX800 flagship architecture. This supports a hardware-segmentation explanation, although it does not prove the exact silicon capability of every AS650 component.
 
 ### 1. HEVC code in `/lib/lib.so`
 
@@ -24,7 +26,7 @@ At offsets around `0xC21FB5`–`0xC23A40`, it contains HEVC parser/decoder diagn
 - `Main 10 profile bitstream`
 - `Unknown HEVC profile`
 
-The same library identifies itself as containing an FFmpeg/libavcodec build. This is strong evidence that the general media library includes HEVC bitstream parsing/codec code. It does not by itself establish that the TV product can decode HEVC in real time.
+The same library identifies itself as containing an FFmpeg/libavcodec build. This is evidence that generic HEVC codec code is bundled in the media library. It does not establish that the TV product can decode HEVC in real time.
 
 ### 2. Media applications reference the library
 
@@ -46,58 +48,101 @@ The same library contains the following video decoder type identifiers:
 - `VIDEO_CODEC_H264`
 - `VIDEO_CODEC_MPEG2`
 
-It also contains the generic error strings `Unsupported video codec`, `Unsupported video codec: 0x%x`, and `unknown stream type %X`.
+It also contains `Unsupported video codec`, `Unsupported video codec: 0x%x`, and `unknown stream type %X`.
 
-A corresponding `VIDEO_CODEC_HEVC` identifier was not found in the scanned strings. This suggests that the hardware/platform decoder control interface exposed by this firmware may not provide an HEVC decoder mode. It is not definitive proof of absence: the interface could use a numeric value, another API, or a software decode path.
+A corresponding named `VIDEO_CODEC_HEVC` identifier was not found. The interface could still use a numeric value or another API, so this absence is not definitive by itself.
 
-### 4. DVB transport-stream path
+### 4. Direct evidence from the DVB PMT parser
 
-The same library includes DVB-T, DVB-T2 and DVB-C identifiers, DVB demultiplexer device paths (`/dev/dtv/demux0`, `/dev/dtv/demux%d`), and MPEG transport-stream demux diagnostics. It includes a TS demux diagnostic that prints the PMT `stream_type` and PID:
-`stream=%d stream_type=%x pid=%x prog_reg_desc=%.4s`.
+The firmware's TV channel/service middleware is in:
+- `/usr/local/slisp/surfer/sc-fun.lsp`
+- `/usr/local/slisp/const_rec/timeshift.lsp`
 
-The firmware strings also include `unknown stream type %X` and `Unsupported video codec: 0x%x`. Static string inspection cannot establish which numeric stream types are accepted by the demuxer. No explicit HEVC-to-hardware-decoder mapping was identified in the available string tables.
+In `surfer/sc-fun.lsp`, the main PMT parser reads each elementary-stream `stream_type` into `stype`. Its video branch is explicitly:
 
-The DVB standard uses TS `stream_type = 0x24` for HEVC video. ETSI TS 101 154, clause 5.14.1.9, specifies this mapping and the corresponding HEVC receiver decoding requirement.
+```lisp
+(case stype
+  ((#x01 #x02 #x1b #x42) ...)
+  ...)
+```
 
-### 5. Panasonic's official media-format list excludes HEVC
+These are MPEG-1 video, MPEG-2 video, H.264/AVC, and AVS. **The DVB HEVC stream type `#x24` is not in this video branch.**
 
-The TX-42AS650E eHELP/manual lists supported video codecs by container. For TS files it lists H.264 BP/MP/HP, MPEG1 and MPEG2; the other listed containers likewise do not list HEVC/H.265. This is independent of the DVB tuner path, but it confirms that Panasonic did not document HEVC as a supported Media Player codec for this generation.
+The recording/timeshift PMT parser independently has a video branch for `#x01 #x02 #x1b` and also omits `#x24`.
+
+This matters operationally: if a DVB-T2 service announces HEVC as stream type 0x24, this firmware's normal channel parser does not classify it as a video elementary stream, does not add it to the video-track list, and consequently does not select it as the service's video PID through this code path.
+
+This is a concrete software limitation, not just missing marketing documentation. It could potentially be changed in the parser, but that alone would not create an HEVC decoder or the hardware path required to display the video.
+
+### 5. Panasonic 2014 architecture comparison: AS650 vs AX800
+
+A Panasonic 2014 technical/function guide describes the AX800's HEVC architecture:
+- AX800 uses a PEAKS PRO4 main processor.
+- A separate HE board is dedicated to H.265/HEVC decoding.
+- The guide states that the HE board handles H.265/HEVC media input from network or USB/SD and sends decoded video back into the display pipeline.
+
+The same guide's model/SoC comparison lists PEAKS LD6 for the AS630/AS660/AS650 family, and PEAKS PRO4 for AS800/AX800. The AX800 is explicitly shown with a separate HE board.
+
+This is strong circumstantial evidence that Panasonic did not treat the AS650's LD6 platform as equivalent to the AX800 HEVC solution. It does not prove LD6 is physically incapable of every form of HEVC decoding; it shows the documented 2014 HEVC implementation used additional hardware on a different platform.
+
+### 6. Independent contemporary reporting and the commercial-support hypothesis
+
+A 2016 Lupa.cz survey of DVB-T2/HEVC televisions explains that many early DVB-T2 televisions from around 2014 only supported H.264 and could not be upgraded to HEVC without hardware changes. It also distinguishes Panasonic's HEVC-capable Ultra HD ranges from Full HD models in later generations.
+
+This supports part of the user's hypothesis: published compatibility and firmware policy can reflect product segmentation and commercial choices. However, the AS650 firmware's own PMT parser omission and the AX800's dedicated HE board are technical evidence beyond a simple decision not to publish an update.
+
+### 7. Official product documentation
+
+The TX-42AS650E eHELP/manual lists supported video codecs by container. For TS files it lists H.264 BP/MP/HP, MPEG1 and MPEG2; it does not list HEVC.
 
 The official Panasonic firmware page lists version 3.114 for TX-42AS650E and describes that release as improving network applications only.
 
-### 6. Separate factory/service identifiers
+These documents are useful evidence of what Panasonic supported and qualified, but are not treated as conclusive proof of the physical limits of the hardware.
 
-The factory/service executable `/usr/local/bin/shipment` contains `UBhevc-dec`, `H83HEVC`, `HEVC-DEC ROM`, and `HEVC-DEC SOFT`. These may be generic factory diagnostics or identifiers; they do not prove that the production TV model has an enabled HEVC decoder.
+### 8. Separate factory/service identifiers
+
+The factory/service executable `/usr/local/bin/shipment` contains `UBhevc-dec`, `H83HEVC`, `HEVC-DEC ROM`, and `HEVC-DEC SOFT`. These may be generic factory diagnostics or identifiers; they do not prove that the production AS650 has an enabled HEVC decoder.
 
 ## What this does and does not prove
 
-**Proven from the supplied firmware files and official product documentation:**
+**Proven from the supplied firmware files:**
 - HEVC-related parser/codec code is present in `/lib/lib.so`.
 - Several media applications reference that library.
-- The visible platform decoder enum strings list MPEG2, MPEG4, H.264 and AVS, but no named HEVC decoder type.
-- DVB-T2 demux support exists, but an explicit stream-type 0x24 to HEVC decoder route has not been identified.
-- Panasonic's published media compatibility table for this model does not list HEVC, including for TS playback.
+- The exposed named decoder identifiers list MPEG2, MPEG4, H.264 and AVS, but no named HEVC decoder.
+- The main DVB TV-service PMT parser explicitly omits stream type 0x24 from its supported video-stream branch.
+- The timeshift/recording PMT parser also omits stream type 0x24.
+
+**Supported by contemporary Panasonic platform documentation:**
+- AS650 uses the PEAKS-LD6 platform.
+- AX800 uses PEAKS-PRO4 and a separate HE board dedicated to H.265/HEVC media decoding.
+- Panasonic's published 2014 HEVC architecture therefore differs materially from the AS650 platform.
 
 **Not proven:**
-- that TX-42AS650E can decode HEVC in hardware or software at broadcast bitrates;
-- that the HEVC code is reachable in the TV's normal media player;
-- that the DVB/T2 service pipeline recognizes HEVC stream type `0x24` and routes it to a decoder;
-- that a firmware-only change could add a missing decoder or hardware capability.
+- that the LD6 silicon is physically incapable of HEVC software or hardware decoding;
+- that no undocumented numeric HEVC decoder API exists;
+- that a different regional firmware or later model firmware could not expose a compatible path;
+- that patching the PMT parser would be sufficient to decode and display HEVC.
 
 ## Current assessment
 
-The initial HEVC strings were a valid reason to investigate further, but they are not evidence that a usable DVB-T2 HEVC decoder exists. The absence of a named HEVC decoder interface, the unsupported-codec diagnostics, and Panasonic's published codec list make a firmware-only DVB-T2 HEVC enablement look unlikely. A missing hardware decode path cannot be created by changing a channel list or a simple configuration flag.
+The user's commercial-segmentation hypothesis is plausible as part of the product strategy, and official support statements should not be mistaken for a complete silicon capability disclosure. However, we now have direct source-level evidence that the supplied AS650 firmware's DVB service parser does not recognize HEVC stream type 0x24 as video. Panasonic's 2014 AX800 architecture also used a separate HE board for HEVC on a different main-processor platform.
+
+Therefore the most likely situation is not merely an intentionally hidden menu flag. A working DVB-T2 HEVC solution would need, at minimum, a modified DVB PMT/service parser and a proven decoder path. The current firmware evidence does not establish that the latter exists.
 
 ## Next analysis
 
-1. Inspect the media library's codec dispatch and decoder ioctl/API paths to determine whether HEVC can reach a software or hardware decoder.
-2. Trace the TV broadcast service path and search for explicit HEVC stream type `0x24` handling, beyond static strings.
-3. Identify the PEAKS-LD6 decoder capabilities from authoritative hardware documentation, if available.
+1. Trace the decoder control calls from the PMT parser to the video device and determine whether any numeric HEVC codec value is accepted.
+2. Compare the AS650 rootfs with an AX800/CX-series HEVC-capable firmware if a legally obtained update archive can be sourced.
+3. Identify the PEAKS-LD6 media-engine capabilities from authoritative component documentation.
 4. Only if a supported decode path is demonstrated, consider a non-flashable proof of concept.
+
+No binaries have been patched, replaced or executed. No firmware has been repacked or installed.
 
 ## References
 
-- Panasonic TX-42AS650E eHELP/manual, video format section (pages 125–127 and 164–165): https://www.manualslib.com/manual/973796/Panasonic-Tx-42as650e.html
+- Panasonic 2014 TV technical/function guide, AX800 HE board and model/SoC comparison: https://www.scribd.com/document/463387164/vdocuments-mx-2014-lcd-tv-lcd-tv-1-2-1lineup-and-monitor-mode-face-recognition
+- Lupa.cz, DVB-T2/HEVC TV survey (14 April 2016): https://www.lupa.cz/clanky/budte-pripraveni-na-budoucnost-prehled-tv-s-tunery-dvb-t2-s2-hevc/
+- Panasonic TX-42AS650E eHELP/manual, video format section: https://www.manualslib.com/manual/973796/Panasonic-Tx-42as650e.html
 - Panasonic official firmware information for TX-42AS650E, version 3.114: https://av.jpn.support.panasonic.com/support/global/cs/tv/download/fw/eu_2014/down_eu_uk_cis_03.html
 - ETSI TS 101 154 V2.3.1, clause 5.14.1.9 (HEVC TS stream_type 0x24): https://www.etsi.org/deliver/etsi_ts/101100_101199/101154/02.03.01_60/ts_101154v020301p.pdf
 
